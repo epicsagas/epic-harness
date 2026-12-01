@@ -28,15 +28,58 @@ pub const SCORE_EPOCH: u32 = 1;
 /// would make ordinary variance look like degradation.
 const MIN_EPOCH_SESSIONS_FOR_ROLLBACK: usize = 5;
 
-/// Pure rollback decision: real degradation against the epoch's best score,
-/// once the epoch has `MIN_EPOCH_SESSIONS_FOR_ROLLBACK` scored sessions.
+/// Pure rollback decision: the recent level sits more than `degradation_limit`
+/// below the epoch's earlier level, once the epoch has
+/// `MIN_EPOCH_SESSIONS_FOR_ROLLBACK` scored sessions.
 fn rollback_warranted(
     epoch_sessions: usize,
-    best: f64,
-    current: f64,
+    baseline: f64,
+    level: f64,
     degradation_limit: f64,
 ) -> bool {
-    epoch_sessions >= MIN_EPOCH_SESSIONS_FOR_ROLLBACK && best - current > degradation_limit
+    epoch_sessions >= MIN_EPOCH_SESSIONS_FOR_ROLLBACK && baseline - level > degradation_limit
+}
+
+/// Sample standard deviation; 0.0 for fewer than two values.
+fn sample_stddev(values: &[f64]) -> f64 {
+    if values.len() < 2 {
+        return 0.0;
+    }
+    let mean = values.iter().sum::<f64>() / values.len() as f64;
+    let ss: f64 = values.iter().map(|v| (v - mean).powi(2)).sum();
+    (ss / (values.len() - 1) as f64).sqrt()
+}
+
+/// Rollback inputs from the epoch history (time-ordered, current session not
+/// yet appended). The recent level is the mean of the last `window - 1`
+/// sessions plus `current`. The baseline is the mean of the epoch's first
+/// `window` sessions before those (`best`, the epoch's first score, when there
+/// are none): a fixed anchor, so a slow decline cannot drag the baseline down
+/// with it. The limit is `max(degradation, 2 x anchor stddev)`. Comparing two
+/// levels instead of one lucky session against one bad one keeps ordinary
+/// session-to-session variance from deleting evolved skills.
+fn rollback_inputs(
+    history: &[f64],
+    current: f64,
+    best: f64,
+    window: usize,
+    degradation: f64,
+) -> (f64, f64, f64) {
+    let window = window.max(1);
+    let split = history.len().saturating_sub(window - 1);
+    let (earlier, recent) = history.split_at(split);
+    let anchor = &earlier[..earlier.len().min(window)];
+    let level = (recent.iter().sum::<f64>() + current) / (recent.len() + 1) as f64;
+    let baseline = if anchor.is_empty() {
+        best
+    } else {
+        anchor.iter().sum::<f64>() / anchor.len() as f64
+    };
+    (
+        baseline,
+        level,
+        degradation.max(2.0 * sample_stddev(anchor)),
+    )
 }
 
 /// Replace `backup` with a copy of `evolved`.
@@ -117,14 +160,15 @@ fn check_stagnation_in(
     // No improvement
     metrics.stagnation_count += 1;
     if metrics.stagnation_count >= CONFIG.evolution.stagnation_limit {
-        // Rollback decision still uses absolute best_score
-        if rollback_warranted(
-            history.len(),
-            metrics.best_score.unwrap_or(0.0),
+        let scores: Vec<f64> = history.iter().map(|e| e.avg_score).collect();
+        let (baseline, level, limit) = rollback_inputs(
+            &scores,
             current_score,
+            metrics.best_score.unwrap_or(0.0),
+            CONFIG.evolution.stagnation_rolling_window,
             CONFIG.evolution.rollback_degradation,
-        ) && backup.is_dir()
-        {
+        );
+        if rollback_warranted(history.len(), baseline, level, limit) && backup.is_dir() {
             let before_count = list_dirs(evolved).len() as u64;
             rm_dir(evolved);
             copy_dir(backup, evolved);
@@ -156,30 +200,39 @@ fn seeding_scope(avg_score: f64) -> &'static str {
 
 pub fn compute_trend(history: &[SessionScoreEntry]) -> &'static str {
     let start = history.len().saturating_sub(5);
-    let recent = &history[start..];
-    if recent.len() < 2 {
-        return "stable";
-    }
-    let n = recent.len() as f64;
-    let (mut sx, mut sy, mut sxy, mut sxx) = (0.0, 0.0, 0.0, 0.0);
-    for (i, e) in recent.iter().enumerate() {
-        let x = i as f64;
-        sx += x;
-        sy += e.avg_score;
-        sxy += x * e.avg_score;
-        sxx += x * x;
-    }
-    let denom = n * sxx - sx * sx;
-    if denom.abs() < f64::EPSILON {
-        return "stable";
-    }
-    let slope = (n * sxy - sx * sy) / denom;
+    let recent: Vec<f64> = history[start..].iter().map(|e| e.avg_score).collect();
+    let slope = significant_slope(&recent);
     if slope > 0.01 {
         "improving"
     } else if slope < -0.01 {
         "declining"
     } else {
         "stable"
+    }
+}
+
+/// Least-squares slope when it clears 2 standard errors, else 0.0. Needs at
+/// least 3 points (2 points always fit a line exactly). A noise floor, not a
+/// hypothesis test: with 5 sessions the 95% t-value would be 3.18.
+fn significant_slope(values: &[f64]) -> f64 {
+    let n = values.len();
+    if n < 3 {
+        return 0.0;
+    }
+    let slope = series_slope(values);
+    let x_mean = (n - 1) as f64 / 2.0;
+    let y_mean = values.iter().sum::<f64>() / n as f64;
+    let sxx: f64 = (0..n).map(|i| (i as f64 - x_mean).powi(2)).sum();
+    let sse: f64 = values
+        .iter()
+        .enumerate()
+        .map(|(i, y)| (y - (y_mean + slope * (i as f64 - x_mean))).powi(2))
+        .sum();
+    let se = (sse / (n - 2) as f64 / sxx).sqrt();
+    if se.is_finite() && slope.abs() > 2.0 * se {
+        slope
+    } else {
+        0.0
     }
 }
 
@@ -216,22 +269,9 @@ pub fn classify_epoch(history: &[SessionScoreEntry]) -> EpochClass {
         return EpochClass::PersistentFailure;
     }
 
-    // Check trend direction via linear regression slope
-    let n = recent.len() as f64;
-    let (mut sx, mut sy, mut sxy, mut sxx) = (0.0, 0.0, 0.0, 0.0);
-    for (i, e) in recent.iter().enumerate() {
-        let x = i as f64;
-        sx += x;
-        sy += e.avg_score;
-        sxy += x * e.avg_score;
-        sxx += x * x;
-    }
-    let denom = n * sxx - sx * sx;
-    let slope = if denom.abs() > f64::EPSILON {
-        (n * sxy - sx * sy) / denom
-    } else {
-        0.0
-    };
+    // Trend direction: least-squares slope, counted only above its noise.
+    let scores: Vec<f64> = recent.iter().map(|e| e.avg_score).collect();
+    let slope = significant_slope(&scores);
 
     if slope > EPOCH_SLOPE_THRESHOLD {
         return EpochClass::Improving;
@@ -492,9 +532,9 @@ mod tests {
         assert!(rollback_warranted(5, 0.95, 0.80, 0.05));
     }
 
-    /// Upgrade day: the reset session scores high by luck, later sessions score
-    /// lower. No rollback in the first epoch sessions, and the backup refreshed
-    /// at the reset means a later rollback keeps the skills that existed then.
+    /// Upgrade day: the reset session scores high by luck, later sessions
+    /// plateau lower. A plateau is not degradation, so no rollback; a later
+    /// sustained drop does roll back, to the snapshot refreshed at the reset.
     #[test]
     fn epoch_reset_refreshes_backup_and_noisy_scores_do_not_roll_back() {
         let tmp = tempfile::tempdir().unwrap();
@@ -518,17 +558,79 @@ mod tests {
 
         for session in 1..=5 {
             let (rollback, _, _) = check_stagnation_in(&mut metrics, 0.85, &evolved, &backup);
-            let epoch_sessions = session; // scored sessions recorded in the epoch so far
-            assert_eq!(
-                rollback,
-                epoch_sessions >= MIN_EPOCH_SESSIONS_FOR_ROLLBACK,
-                "session {session}"
+            assert!(
+                !rollback,
+                "plateau after a lucky first session, session {session}"
             );
             metrics.score_history.push(scored_entry(&now_iso(), 0.85));
             metrics.total_sessions += 1;
         }
-        // The first rollback restored the epoch-start snapshot, not the old one.
+
+        let mut rolled_back_at = None;
+        for session in 1..=5 {
+            let (rollback, _, _) = check_stagnation_in(&mut metrics, 0.70, &evolved, &backup);
+            if rollback {
+                rolled_back_at = Some(session);
+                break;
+            }
+            metrics.score_history.push(scored_entry(&now_iso(), 0.70));
+            metrics.total_sessions += 1;
+        }
+        assert_eq!(
+            rolled_back_at,
+            Some(2),
+            "sustained drop rolls back once the level moves"
+        );
+        // The rollback restored the epoch-start snapshot, not the old one.
         assert!(evolved.join("created-since-upgrade").is_dir());
+    }
+
+    #[test]
+    fn one_bad_session_does_not_roll_back_but_a_sustained_drop_does() {
+        // Flat 0.90 epoch, stagnation already at the limit.
+        let flat = [0.90; 5];
+        let (base, level, limit) = rollback_inputs(&flat, 0.80, 0.90, 3, 0.05);
+        assert!(
+            !rollback_warranted(6, base, level, limit),
+            "single bad session"
+        );
+        let dropped = [0.90, 0.90, 0.90, 0.80, 0.80];
+        let (base, level, limit) = rollback_inputs(&dropped, 0.80, 0.90, 3, 0.05);
+        assert!(
+            rollback_warranted(6, base, level, limit),
+            "three sessions at 0.80"
+        );
+    }
+
+    #[test]
+    fn slow_decline_is_measured_against_a_fixed_anchor() {
+        let sliding = [0.90, 0.90, 0.90, 0.88, 0.86, 0.84, 0.82];
+        let (base, level, limit) = rollback_inputs(&sliding, 0.80, 0.90, 3, 0.05);
+        assert!(
+            (base - 0.90).abs() < 1e-9,
+            "anchor stays at the epoch start"
+        );
+        assert!(rollback_warranted(8, base, level, limit));
+    }
+
+    #[test]
+    fn epoch_class_ignores_noisy_slope() {
+        // Least-squares slope -0.014 with residuals far larger than the trend.
+        let noisy = history_of(&[0.98, 0.90, 0.96, 0.88, 0.92]);
+        assert_eq!(classify_epoch(&noisy), EpochClass::StableSuccess);
+        let falling = history_of(&[0.95, 0.91, 0.87, 0.83, 0.79]);
+        assert_eq!(classify_epoch(&falling), EpochClass::Regressing);
+    }
+
+    #[test]
+    fn rollback_limit_widens_with_baseline_noise() {
+        // Baseline swings by +-0.06; a 0.06 drop in level is inside that band.
+        let noisy = [0.96, 0.84, 0.96, 0.84, 0.84, 0.84];
+        let (base, level, limit) = rollback_inputs(&noisy, 0.84, 0.96, 3, 0.05);
+        // Anchor = first three sessions: mean 0.92, stddev ~0.069.
+        assert!((base - 0.92).abs() < 1e-9);
+        assert!(limit > 0.05);
+        assert!(!rollback_warranted(7, base, level, limit));
     }
 
     #[test]
@@ -1143,6 +1245,23 @@ mod tests {
             holdout1, holdout2,
             "same date must yield the same holdout arm"
         );
+    }
+
+    fn history_of(scores: &[f64]) -> Vec<SessionScoreEntry> {
+        scores
+            .iter()
+            .map(|s| scored_entry("2026-12-01T00:00:00Z", *s))
+            .collect()
+    }
+
+    #[test]
+    fn trend_ignores_noise_but_sees_a_clean_line() {
+        // Old least-squares rule: slope -0.014 < -0.01, "declining".
+        let noisy = history_of(&[0.98, 0.90, 0.96, 0.88, 0.92]);
+        assert_eq!(compute_trend(&noisy), "stable");
+        let falling = history_of(&[0.95, 0.93, 0.91, 0.89, 0.87]);
+        assert_eq!(compute_trend(&falling), "declining");
+        assert_eq!(compute_trend(&history_of(&[0.9, 0.7])), "stable");
     }
 
     #[test]

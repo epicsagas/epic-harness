@@ -44,22 +44,32 @@ pub fn verdict_value(result: &str) -> Option<f64> {
     }
 }
 
-/// `(1-w) * tool_avg + w * mean(verdicts)`, rounded to 3 decimals.
-/// No valid verdicts returns `tool_avg` untouched; `w` is clamped to [0, 1].
+/// How much a source is trusted. ci, eval and behavior come from running
+/// code; audit is an LLM reviewer whose accuracy has not been measured.
+pub fn source_weight(source: &str) -> f64 {
+    if source == "audit" { 0.5 } else { 1.0 }
+}
+
+/// `(1-w) * tool_avg + w * mean`, rounded to 3 decimals, where `mean` is the
+/// source-weighted verdict mean and `w = weight * max(source weight present)`,
+/// so a session judged only by audit moves half as far as one judged by CI.
+/// No valid verdicts returns `tool_avg` untouched; `weight` is clamped to [0, 1].
 pub fn blend(tool_avg: f64, verdicts: &[Verdict], weight: f64) -> f64 {
-    let vals: Vec<f64> = verdicts
+    let vals: Vec<(f64, f64)> = verdicts
         .iter()
-        .filter_map(|v| verdict_value(&v.result))
+        .filter_map(|v| verdict_value(&v.result).map(|x| (x, source_weight(&v.source))))
         .collect();
     if vals.is_empty() {
         return tool_avg;
     }
-    let w = if weight.is_finite() {
+    let weight = if weight.is_finite() {
         weight.clamp(0.0, 1.0)
     } else {
         0.0
     };
-    let mean = vals.iter().sum::<f64>() / vals.len() as f64;
+    let total: f64 = vals.iter().map(|(_, sw)| sw).sum();
+    let mean = vals.iter().map(|(x, sw)| x * sw).sum::<f64>() / total;
+    let w = weight * vals.iter().map(|(_, sw)| *sw).fold(0.0, f64::max);
     (((1.0 - w) * tool_avg + w * mean) * 1000.0).round() / 1000.0
 }
 
@@ -88,9 +98,13 @@ mod tests {
     use super::*;
 
     fn v(result: &str) -> Verdict {
+        src("ci", result)
+    }
+
+    fn src(source: &str, result: &str) -> Verdict {
         Verdict {
             ts: "2026-12-01T00:00:00Z".into(),
-            source: "audit".into(),
+            source: source.into(),
             result: result.into(),
             note: None,
         }
@@ -116,6 +130,18 @@ mod tests {
         assert_eq!(blend(1.0, &[v("fail")], 0.3), 0.7);
         // mean(pass, warn) = 0.75 → 0.7 * 0.5 + 0.3 * 0.75
         assert_eq!(blend(0.5, &[v("pass"), v("warn")], 0.3), 0.575);
+    }
+
+    #[test]
+    fn audit_counts_half_of_deterministic_sources() {
+        // audit alone: w = 0.5 * 0.5
+        assert_eq!(blend(1.0, &[src("audit", "fail")], 0.5), 0.75);
+        assert_eq!(blend(1.0, &[src("ci", "fail")], 0.5), 0.5);
+        // mean = (0.5*0 + 1*1) / 1.5, w = 0.5
+        assert_eq!(
+            blend(1.0, &[src("audit", "fail"), src("ci", "pass")], 0.5),
+            0.833
+        );
     }
 
     #[test]

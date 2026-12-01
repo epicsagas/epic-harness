@@ -73,7 +73,9 @@ Every tool call scored on 3 axes:
 All weights configurable via `SCORE_WEIGHTS` in `common.rs`.
 
 ### Independent Verdicts
-The tool-call score is driven by the agent being judged. Evaluators it does not control record verdicts with `epic-harness evolve record-verdict --source <audit|behavior|eval|ci> --result <pass|warn|fail>` into `verdicts.jsonl`. The next analyzing reflect round consumes them once (to `verdicts.consumed.jsonl`) and blends their mean (pass 1, warn 0.5, fail 0) into the session `avg_score` with `[scoring] verdict_weight` (default 0.3), before stagnation and attribution. Code: `src/evolve/verdicts.rs`.
+The tool-call score is driven by the agent being judged. Evaluators it does not control record verdicts with `epic-harness evolve record-verdict --source <audit|behavior|eval|ci> --result <pass|warn|fail>` into `verdicts.jsonl`. The next analyzing reflect round consumes them once (to `verdicts.consumed.jsonl`) and blends their mean (pass 1, warn 0.5, fail 0) into the session `avg_score` with `[scoring] verdict_weight` (default 0.5), before stagnation and attribution. Sources are weighted: ci, eval and behavior run code and count 1.0; audit is an uncalibrated LLM reviewer and counts 0.5, both in the mean and in the effective weight (`verdict_weight x max source weight`), so an audit-only session moves half as far. Code: `src/evolve/verdicts.rs`.
+
+`epic-harness test-guard [--base <ref>] [--json]` diffs the working tree against the merge-base of the base ref and counts deleted test files, net removed test definitions and assertions, and net added skip markers with fixed per-language patterns (exit 0 clean, 1 findings, 2 git error). `audit:test` runs it; unjustified findings fail the mode. Code: `src/test_guard.rs`.
 
 Audit dispatches its modes to read-only evaluators: plugin agents `agents/reviewer.md` (Read, Grep, Glob) and `agents/prober.md` (adds Bash, no Edit or Write). `audit:behavior` runs the artifact and saves evidence under `$HARNESS_DIR/evidence/{goal_slug}/`.
 
@@ -97,7 +99,8 @@ Error message hash-based dedup for improved precision (`hashString` + `normalize
 ### Stagnation Gating
 - `STAGNATION_LIMIT`(3) sessions without improvement → auto-rollback evolved skills to best checkpoint
 - `improvement_threshold`: absolute score increase of 0.02 by default; the separate `rollback_degradation` default is 0.05.
-- Trend tracking: improving / stable / declining
+- Rollback compares levels, not single sessions: the recent level (current session plus the previous `stagnation_rolling_window - 1`) against a fixed anchor, the mean of the epoch's first `stagnation_rolling_window` sessions, and the drop must exceed `max(rollback_degradation, 2 x stddev of the anchor sessions)`. A slow decline cannot drag the anchor down with it. One bad session, or a plateau after a lucky first session, does not roll back.
+- Trend tracking: improving / stable / declining. Trend and epoch class count a least-squares slope only when it exceeds 2 standard errors over at least 3 sessions; noisy flat series read as stable.
 
 ### Evolved Skill Validation
 Auto-validated by `gate_skills()` in reflect:

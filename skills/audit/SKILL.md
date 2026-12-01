@@ -13,7 +13,7 @@ This skill has 4 internal modes that run in parallel:
 
 1. **audit:code** — Code quality, logic, style, test coverage, spec coverage
 2. **audit:security** — OWASP Top 10 + performance (N+1, leaks)
-3. **audit:test** — Full test suite, AC verification, coverage delta
+3. **audit:test** — Full test suite, AC verification, coverage delta, test-weakening guard
 4. **audit:behavior** — Runs the built artifact and judges what it does, with saved evidence
 
 ### Read-Only Evaluators
@@ -169,6 +169,11 @@ This ensures each mode forms independent conclusions. Results are combined only 
 2. Verify each Acceptance Criterion is demonstrably met
 3. Report coverage delta
 4. Flag any flaky tests
+5. Run the test-weakening guard against the default branch:
+   ```bash
+   epic-harness test-guard   # base: origin/HEAD, then main, master. exit 1 = deleted tests, removed assertions, or added skips
+   ```
+   A passing suite proves nothing if the diff deleted the test that failed. Each finding needs a stated reason in the report (test moved, feature removed, duplicate assertion). Any finding without one makes Tests **FAIL**; justified findings make it at least **WARN**. Exit 2 (no git, no base ref) is reported as N/A with the reason. The guard counts patterns, not meaning: also read every changed assertion, since `assert!(true)` in place of a real check passes it.
 
 ---
 
@@ -245,7 +250,7 @@ Combine deduplicated findings into a single report:
 ### Code Quality: [PASS/WARN/FAIL]
 ### Security: [PASS/WARN/FAIL]
 ### Performance: [PASS/WARN/FAIL]
-### Tests: [X/Y passing, Z% coverage]
+### Tests: [X/Y passing, Z% coverage] (test-guard: clean | N findings, each justified)
 ### Behavior: [PASS/WARN/FAIL/N/A] (evidence: $HARNESS_DIR/evidence/{goal_slug}/)
 
 ### Deduplication
@@ -285,6 +290,7 @@ epic-harness evolve record-verdict --source behavior --result <pass|warn|fail>  
 |--------|----------|-------------------|
 | "It's a small change, skip security" | Small changes introduce big vulnerabilities | Always run the security checklist |
 | "Tests are passing, that's enough" | Tests don't catch security or performance issues | Run all 4 modes |
+| "That test was flaky, so I removed it" | Deleting or skipping a failing test is the cheapest fake pass | Justify each `test-guard` finding or restore the test |
 | "The diff looks right, no need to run it" | Reading code predicts behavior; running it observes behavior | Run audit:behavior and save the evidence |
 | "I'll fix this small issue while reviewing" | An evaluator that edits has graded its own work | Report it; the builder fixes it via `/go` |
 | "I'll fix the warnings later" | Later never comes | Fix blockers now, warnings before merge |
@@ -296,6 +302,7 @@ epic-harness evolve record-verdict --source behavior --result <pass|warn|fail>  
 
 - [ ] All 4 modes (code, security, test, behavior) completed, behavior marked N/A only with a reason
 - [ ] Every mode ran on a read-only evaluator
+- [ ] `test-guard` output quoted, every finding justified
 - [ ] Behavior evidence saved under `$HARNESS_DIR/evidence/{goal_slug}/`
 - [ ] Verdicts recorded with `evolve record-verdict`
 - [ ] Each Requirement has a coverage verdict
@@ -307,6 +314,7 @@ epic-harness evolve record-verdict --source behavior --result <pass|warn|fail>  
 
 - Skipping security review for "small changes"
 - Approving code with failing tests
+- Approving a diff that deletes, empties, or skips tests without a stated reason
 - Ignoring performance warnings in hot paths
 - Marking audit PASS when any AC is unverified
 - Reporting raw findings without deduplication
