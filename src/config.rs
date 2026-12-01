@@ -146,8 +146,8 @@ pub struct ScoringConfig {
     pub weights: [f64; 3],
     /// Share of the session score taken from independent verdicts
     /// (`evolve record-verdict`): audit, behavior probe, eval, CI.
-    /// 0.0 disables blending; clamped to [0, 1]. Default 0.5. Audit-only
-    /// sessions use half of it (see `evolve::verdicts::source_weight`).
+    /// 0.0 disables blending; clamped to [0, 1]. Default 0.5. Sessions with
+    /// only agent-typed verdicts use half of it (see `evolve::verdicts::trust`).
     pub verdict_weight: f64,
 }
 
@@ -741,7 +741,8 @@ weights = [0.5, 0.3, 0.2]
 # Share of the session score taken from independent verdicts recorded with
 # `epic-harness evolve record-verdict` (audit, behavior probe, eval, CI).
 # 0.0 turns blending off. Sessions without verdicts keep the tool score.
-# Audit verdicts (LLM reviewer) count half as much as ci, eval and behavior.
+# Verdicts an agent typed count half as much as results the binary derived
+# itself (`epic eval`, `record-verdict --source ci --pr`).
 verdict_weight = 0.5
 
 # ── Evolution system ────────────────────────────────

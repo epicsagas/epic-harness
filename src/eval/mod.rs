@@ -285,8 +285,30 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("error: could not save evaluation: {e}");
         return 1;
     }
+    record_verdict(&rpt.overall_verdict);
 
     if rpt.overall_verdict == "FAIL" { 1 } else { 0 }
+}
+
+/// Feed a measured Overall verdict to the evolution loop as a verified eval
+/// verdict, so the agent never has to (and cannot usefully) type it.
+/// SKIPPED measured nothing and records nothing.
+fn record_verdict(overall: &str) {
+    use crate::evolve::verdicts::{Verdict, record, verdict_value};
+    let result = overall.to_ascii_lowercase();
+    if verdict_value(&result).is_none() {
+        return;
+    }
+    let v = Verdict {
+        ts: crate::shared::helpers::now_iso(),
+        source: "eval".into(),
+        result,
+        note: None,
+        verified: true,
+    };
+    if !record(&v) {
+        eprintln!("warning: could not record the eval verdict for evolution");
+    }
 }
 
 /// Write the baseline (when requested) and the result file. Success is reported

@@ -51,20 +51,42 @@ pub fn run(args: &[String]) -> i32 {
 }
 
 /// `record-verdict --source <audit|behavior|eval|ci> --result <pass|warn|fail> [--note TEXT]`
+/// or `record-verdict --source ci --pr <url|number>`, which reads the result
+/// from the PR's checks instead of trusting a typed one.
 fn run_record_verdict(args: &[String]) -> i32 {
-    use crate::evolve::verdicts::{NOTE_MAX_CHARS, SOURCES, Verdict, verdict_value};
+    use crate::evolve::verdicts::{
+        NOTE_MAX_CHARS, SOURCES, Verdict, ci_result, record, verdict_value,
+    };
+    const USAGE: &str = "usage: epic-harness evolve record-verdict --source <audit|behavior|eval|ci> --result <pass|warn|fail> [--note TEXT]\n       epic-harness evolve record-verdict --source ci --pr <url|number> [--note TEXT]";
     // Reports print PASS/WARN/FAIL; accept any case rather than drop the verdict.
     let source = flag(args, "--source")
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let result = flag(args, "--result")
+    let mut result = flag(args, "--result")
         .unwrap_or_default()
         .to_ascii_lowercase();
+    let pr = flag(args, "--pr").filter(|p| !p.is_empty());
+    let mut verified = false;
+    if let Some(pr) = &pr {
+        if source != "ci" || pr.starts_with('-') {
+            eprintln!("{USAGE}");
+            return EXIT_USAGE;
+        }
+        let checked = match gh_check_rollup(pr).and_then(|r| ci_result(&r)) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("no CI verdict recorded: {e}");
+                return EXIT_IO;
+            }
+        };
+        if !result.is_empty() && result != checked {
+            eprintln!("--result {result} ignored: the PR's checks say {checked}");
+        }
+        result = checked.to_string();
+        verified = true;
+    }
     if !SOURCES.contains(&source.as_str()) || verdict_value(&result).is_none() {
-        eprintln!(
-            "usage: epic-harness evolve record-verdict --source <{}> --result <pass|warn|fail> [--note TEXT]",
-            SOURCES.join("|")
-        );
+        eprintln!("{USAGE}");
         return EXIT_USAGE;
     }
     let v = Verdict {
@@ -74,20 +96,45 @@ fn run_record_verdict(args: &[String]) -> i32 {
         note: flag(args, "--note")
             .filter(|n| !n.is_empty())
             .map(|n| n.chars().take(NOTE_MAX_CHARS).collect()),
+        verified,
     };
-    let path = crate::shared::paths::verdicts_file();
-    if let Some(dir) = path.parent() {
-        crate::shared::helpers::ensure_dir(dir);
-    }
-    let len = |p: &std::path::Path| fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-    let before = len(&path);
-    append_jsonl(&path, &v);
-    if len(&path) <= before {
-        eprintln!("could not write {}", path.display());
+    if !record(&v) {
+        eprintln!(
+            "could not write {}",
+            crate::shared::paths::verdicts_file().display()
+        );
         return EXIT_IO;
     }
-    println!("recorded {} verdict: {}", v.source, v.result);
+    let how = if v.verified {
+        "verified"
+    } else {
+        "claimed, half weight"
+    };
+    println!("recorded {} verdict: {} ({how})", v.source, v.result);
     EXIT_OK
+}
+
+/// `statusCheckRollup` of a PR (checks on its head commit).
+fn gh_check_rollup(pr: &str) -> Result<Vec<serde_json::Value>, String> {
+    let out = std::process::Command::new("gh")
+        .args(["pr", "view", pr, "--json", "statusCheckRollup"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("gh not runnable: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(err
+            .lines()
+            .next()
+            .unwrap_or("gh pr view failed")
+            .to_string());
+    }
+    let v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("gh output not JSON: {e}"))?;
+    Ok(v.get("statusCheckRollup")
+        .and_then(|c| c.as_array())
+        .cloned()
+        .unwrap_or_default())
 }
 
 fn run_accept_synth(args: &[String]) -> i32 {

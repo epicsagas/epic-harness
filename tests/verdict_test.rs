@@ -134,6 +134,16 @@ fn record_verdict_rejects_bad_args() {
             "--result",
             "ok",
         ],
+        // --pr verifies CI only
+        vec!["evolve", "record-verdict", "--source", "eval", "--pr", "1"],
+        vec![
+            "evolve",
+            "record-verdict",
+            "--source",
+            "ci",
+            "--pr",
+            "--bogus",
+        ],
     ] {
         let (code, _) = env.run(&args, "");
         assert_eq!(code, 64, "{args:?}");
@@ -199,4 +209,25 @@ fn record_verdict_caps_note_length() {
     let body = fs::read_to_string(env.project_dir().join("verdicts.jsonl")).unwrap();
     let v: serde_json::Value = serde_json::from_str(body.trim()).unwrap();
     assert_eq!(v["note"].as_str().unwrap().len(), 200);
+}
+
+#[test]
+fn typed_verdicts_are_recorded_as_claims() {
+    let env = Env::new();
+    let (code, out) = env.run(
+        &[
+            "evolve",
+            "record-verdict",
+            "--source",
+            "ci",
+            "--result",
+            "pass",
+        ],
+        "",
+    );
+    assert_eq!(code, 0);
+    assert!(out.contains("half weight"), "{out}");
+    let body = fs::read_to_string(env.project_dir().join("verdicts.jsonl")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(body.lines().next().unwrap()).unwrap();
+    assert_eq!(v["verified"], false);
 }
