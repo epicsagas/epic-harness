@@ -35,16 +35,59 @@ pub fn run(args: &[String]) -> i32 {
         "reconcile" => super::outcomes::run_reconcile(&args[2..]),
         "record-pr" => super::outcomes::run_record_pr(&args[2..]),
         "status" => super::outcomes::run_status(),
+        "record-verdict" => run_record_verdict(&args[2..]),
         "" => {
-            eprintln!("usage: epic-harness evolve <accept-synth | reconcile | record-pr | status>");
+            eprintln!(
+                "usage: epic-harness evolve <accept-synth | reconcile | record-pr | record-verdict | status>"
+            );
             EXIT_USAGE
         }
         other => {
             eprintln!("unknown evolve subcommand: '{other}'");
-            eprintln!("available: accept-synth, reconcile, record-pr, status");
+            eprintln!("available: accept-synth, reconcile, record-pr, record-verdict, status");
             EXIT_USAGE
         }
     }
+}
+
+/// `record-verdict --source <audit|behavior|eval|ci> --result <pass|warn|fail> [--note TEXT]`
+fn run_record_verdict(args: &[String]) -> i32 {
+    use crate::evolve::verdicts::{NOTE_MAX_CHARS, SOURCES, Verdict, verdict_value};
+    // Reports print PASS/WARN/FAIL; accept any case rather than drop the verdict.
+    let source = flag(args, "--source")
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let result = flag(args, "--result")
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !SOURCES.contains(&source.as_str()) || verdict_value(&result).is_none() {
+        eprintln!(
+            "usage: epic-harness evolve record-verdict --source <{}> --result <pass|warn|fail> [--note TEXT]",
+            SOURCES.join("|")
+        );
+        return EXIT_USAGE;
+    }
+    let v = Verdict {
+        ts: crate::shared::helpers::now_iso(),
+        source,
+        result,
+        note: flag(args, "--note")
+            .filter(|n| !n.is_empty())
+            .map(|n| n.chars().take(NOTE_MAX_CHARS).collect()),
+    };
+    let path = crate::shared::paths::verdicts_file();
+    if let Some(dir) = path.parent() {
+        crate::shared::helpers::ensure_dir(dir);
+    }
+    let len = |p: &std::path::Path| fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    let before = len(&path);
+    append_jsonl(&path, &v);
+    if len(&path) <= before {
+        eprintln!("could not write {}", path.display());
+        return EXIT_IO;
+    }
+    println!("recorded {} verdict: {}", v.source, v.result);
+    EXIT_OK
 }
 
 fn run_accept_synth(args: &[String]) -> i32 {

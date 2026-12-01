@@ -1094,6 +1094,27 @@ pub fn run(input: &HookInput) -> i32 {
     let mut analysis = evolve::analyze_session(&observations);
     analysis.failure_patterns = evolve::detect_patterns(&observations);
 
+    // 2a. Blend independent verdicts (audit, behavior probe, eval, CI) into
+    // the score before stagnation and attribution read it. The tool score
+    // alone is driven by the agent being judged; verdicts are not.
+    let verdicts = evolve::verdicts::take_pending(
+        &crate::shared::paths::verdicts_file(),
+        &crate::shared::paths::verdicts_consumed_file(),
+    );
+    if !verdicts.is_empty() {
+        let tool_avg = analysis.avg_score;
+        analysis.avg_score =
+            evolve::verdicts::blend(tool_avg, &verdicts, CONFIG.scoring.verdict_weight);
+        hint(
+            "reflect",
+            &format!(
+                "{} verdict(s) blended: score {tool_avg:.3} -> {:.3}",
+                verdicts.len(),
+                analysis.avg_score
+            ),
+        );
+    }
+
     // 2b. HarnessX Digester + Planner (R2, R3): compress the session into
     // per-task digests and build the adaptation landscape from history. The
     // landscape surfaces persistent failures + untried edit types, and

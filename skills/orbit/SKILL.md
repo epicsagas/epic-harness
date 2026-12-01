@@ -140,9 +140,10 @@ Initialize pipeline state at `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json`:
 
 1. Gather scope via `git diff --stat`
 2. Classify changed files (API, Frontend, DB, Backend, Tests, Infra)
-3. Launch parallel sub-agents: Reviewer, Auditor, Test runner (+ scope-specific)
+3. Launch parallel read-only evaluators (audit skill table): Reviewer, Auditor, Test runner, Behavior prober (+ scope-specific)
 4. Synthesize Audit Report: Quality/Security/Performance PASS/WARN/FAIL + Spec Coverage
 5. **PRESERVE audit report** in pipeline state `audit_report` field
+6. Audit records the `audit` and `behavior` verdicts (audit skill Step 4.5). These, plus the eval and CI verdicts, are blended into the score of the next reflect round that analyzes observations (a CI verdict recorded after the PR may land in a later session), so record them even when the result is FAIL.
 
 ## Step 5: Verdict
 

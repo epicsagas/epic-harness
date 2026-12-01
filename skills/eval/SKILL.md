@@ -196,6 +196,12 @@ Combine CLI output + LLM-as-judge results into a single report:
 - **SKIPPED**: Report SKIPPED, never PASS.
 - **FAIL or regression detected**: List each failure with fix hint. "Fix with `/go`, then re-run `/eval`."
 
+Record the Overall verdict for the evolution loop (not for SKIPPED, since nothing was measured):
+
+```bash
+epic-harness evolve record-verdict --source eval --result <pass|warn|fail>
+```
+
 ### Step 6: Save Results
 
 ```bash
