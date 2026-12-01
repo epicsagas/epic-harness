@@ -1,7 +1,7 @@
 <!-- Canonical source: ~/.harness/HARNESS.md (managed by epic). Keep in sync when updating harness instructions. -->
 # epic harness
 
-**CRITICAL**: Run `HARNESS_DIR=$(epic path)` first. NEVER use `.harness/` in the project directory.
+**CRITICAL**: Run `EPIC_PROJECT_DIR=$(epic path)` first. NEVER use `.harness/` in the project directory. Never name this variable `HARNESS_DIR`: the binary reads that env var as the harness root, so a project path there makes `epic` subcommands write to a nested `projects/{slug}/projects/{slug}/`.
 
 This project uses the **epic** automation layer. The hooks in
 `~/Documents/Cline/Hooks/` run automatically around every tool call.
@@ -53,7 +53,7 @@ These skills activate automatically based on context signals:
 
 ## ~/.harness/projects/{slug}/ Directory
 
-Project-level memory lives in `$HARNESS_DIR/`:
+Project-level memory lives in `$EPIC_PROJECT_DIR/`:
 - `obs/` — tool observation logs (scored by success, quality, cost)
 - `evolved/` — auto-generated skills from your patterns
 - `metrics.json` — session trends and skill effectiveness
@@ -95,7 +95,7 @@ Chains spec → go → audit → ship in a single session.
 3. On FAIL: auto-fix and re-audit, max 3 cycles. Pauses for human input if all 3 fail.
 4. Ship: isolated integration test, git hygiene, create PR, watch CI
 
-**State tracking**: `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json`
+**State tracking**: `$EPIC_PROJECT_DIR/orbit/PIPELINE-{timestamp}.json`
 
 **Human checkpoints:**
 - Spec must be explicitly approved before autonomous execution begins

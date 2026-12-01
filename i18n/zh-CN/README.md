@@ -218,7 +218,7 @@ flowchart TD
 **紫色** — 人工步骤：模式选择（不明确 → 交互式）、3 次检查失败暂停。
 **绿色** — 明确 + 复杂 → 委员会自动生成 spec；明确 + 简单 → 直接构建；两者完全自主。
 
-状态持久化在 `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json` — 在上下文压缩后仍然保留。
+状态持久化在 `~/.harness/projects/{slug}/orbit/PIPELINE-{timestamp}.json` — 在上下文压缩后仍然保留。
 
 > **注意事项**：当修改 orbit 本身或仅编辑文档时，智能体可能会绕过流水线。参见[已知问题（智能体判断）](#已知问题智能体判断)。
 

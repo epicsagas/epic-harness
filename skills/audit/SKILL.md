@@ -5,7 +5,7 @@ description: "Audit phase. Parallel review: code quality + security + tests + ru
 
 # Audit — Verify Everything
 
-**CRITICAL**: Run `HARNESS_DIR=$(epic path)` first. NEVER use `.harness/` in the project directory.
+**CRITICAL**: Run `EPIC_PROJECT_DIR=$(epic path)` first. NEVER use `.harness/` in the project directory.
 
 ## Execution Modes
 
@@ -51,7 +51,7 @@ git symbolic-ref --short HEAD  # must NOT be main/master
 
 Load the spec to know what was supposed to be built:
 ```bash
-ls -t $HARNESS_DIR/specs/SPEC-*.md | head -1
+ls -t $EPIC_PROJECT_DIR/specs/SPEC-*.md | head -1
 ```
 Read the Requirements and Acceptance Criteria sections.
 

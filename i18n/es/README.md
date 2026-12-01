@@ -218,7 +218,7 @@ flowchart TD
 **Morado** — pasos humanos: selección de modo (requerimiento poco claro → interactivo), pausa por 3 fallos de check.
 **Verde** — claro + complejo → council auto-spec; claro + simple → construcción directa; ambos completamente autónomos.
 
-Estado persistido en `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json` — sobrevive a la compactación del contexto.
+Estado persistido en `~/.harness/projects/{slug}/orbit/PIPELINE-{timestamp}.json` — sobrevive a la compactación del contexto.
 
 > **Advertencias**: El agente puede omitir el pipeline cuando modifica orbit mismo o cuando solo edita documentación. Consulta [Problemas conocidos (Juicio del agente)](#problemas-conocidos-juicio-del-agente).
 

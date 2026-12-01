@@ -1,6 +1,6 @@
 # Project Overrides (`.epic/`)
 
-epic-harness ships one set of skill defaults. A team layers its own rules on top by committing a small markdown file beside the code, so every engineer and every host (Claude Code, Codex, agy, hermes) inherits the same conventions on pull. State never lives here; state lives in `$HARNESS_DIR`.
+epic-harness ships one set of skill defaults. A team layers its own rules on top by committing a small markdown file beside the code, so every engineer and every host (Claude Code, Codex, agy, hermes) inherits the same conventions on pull. State never lives here; state lives in `~/.harness/projects/{slug}/`.
 
 ## Files
 

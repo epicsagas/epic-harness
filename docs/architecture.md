@@ -97,7 +97,7 @@ flowchart TD
 Human checkpoints (purple): mode selection, spec approval, 3× audit failure pause.
 Autonomous phases (green): go, audit, ship — run without user intervention.
 
-State tracked in `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json`.
+State tracked in `~/.harness/projects/{slug}/orbit/PIPELINE-{timestamp}.json`.
 
 ### Ring 1: Isolation Strategy
 

@@ -5,7 +5,7 @@ description: "Ship phase. Runs isolated integration test in a fresh worktree, cr
 
 # Ship — Ship It
 
-**CRITICAL**: Run `HARNESS_DIR=$(epic-harness path)` first. NEVER use `.harness/` in the project directory.
+**CRITICAL**: Run `EPIC_PROJECT_DIR=$(epic-harness path)` first. NEVER use `.harness/` in the project directory.
 
 ## Process
 
@@ -13,7 +13,7 @@ description: "Ship phase. Runs isolated integration test in a fresh worktree, cr
 
 Load the spec for PR content:
 ```bash
-ls -t $HARNESS_DIR/specs/SPEC-*.md | head -1
+ls -t $EPIC_PROJECT_DIR/specs/SPEC-*.md | head -1
 ```
 
 **Gate: audit must have passed.** If no audit report exists, invoke the **audit** skill before continuing.

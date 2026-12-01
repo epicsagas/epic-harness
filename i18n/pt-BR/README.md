@@ -218,7 +218,7 @@ flowchart TD
 **Roxo** — etapas humanas: seleção de modo (unclear → interativo), pausa após 3 falhas de check.
 **Verde** — clear + complex → auto-spec em conselho; clear + simple → build direto; ambos totalmente autônomos.
 
-Estado persistido em `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json` — sobrevive à compactação de contexto.
+Estado persistido em `~/.harness/projects/{slug}/orbit/PIPELINE-{timestamp}.json` — sobrevive à compactação de contexto.
 
 > **Ressalvas**: O agente pode ignorar o pipeline ao modificar o próprio orbit ou editar apenas documentação. Veja [Problemas Conhecidos (Julgamento do Agente)](#problemas-conhecidos-julgamento-do-agente).
 
