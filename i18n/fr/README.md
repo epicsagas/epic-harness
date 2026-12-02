@@ -218,7 +218,7 @@ flowchart TD
 **Violet** — etapes humaines : selection du mode (flou → interactif), pause apres 3 echecs de check.
 **Vert** — clair + complexe → auto-spec en conseil ; clair + simple → construction directe ; les deux entierement autonomes.
 
-Etat persiste dans `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json` — survit a la compaction du contexte.
+Etat persiste dans `~/.harness/projects/{slug}/orbit/PIPELINE-{timestamp}.json` — survit a la compaction du contexte.
 
 > **Reserves** : L'agent peut contourner le pipeline lorsqu'il modifie orbit lui-meme ou lorsqu'il modifie uniquement de la documentation. Voir [Problemes connus (Jugement de l'agent)](#known-issues-agent-judgment).
 

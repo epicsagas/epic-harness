@@ -5,7 +5,7 @@ description: "Audit phase. Parallel review: code quality + security + tests + ru
 
 # Audit — Verify Everything
 
-**CRITICAL**: Run `HARNESS_DIR=$(epic path)` first. NEVER use `.harness/` in the project directory.
+**CRITICAL**: Run `EPIC_PROJECT_DIR=$(epic path)` first. NEVER use `.harness/` in the project directory.
 
 ## Execution Modes
 
@@ -51,7 +51,7 @@ git symbolic-ref --short HEAD  # must NOT be main/master
 
 Load the spec to know what was supposed to be built:
 ```bash
-ls -t $HARNESS_DIR/specs/SPEC-*.md | head -1
+ls -t $EPIC_PROJECT_DIR/specs/SPEC-*.md | head -1
 ```
 Read the Requirements and Acceptance Criteria sections.
 
@@ -195,7 +195,7 @@ Static review reads the diff; this mode runs the result. It answers "does the ch
 
 2. **Make it deterministic**: fixed seed, fixed clock or `TZ=UTC`, isolated temp HOME or DB, no network unless the AC needs it.
 3. **Run one probe per Acceptance Criterion** that describes observable behavior. Stop each probe after 60 seconds.
-4. **Save evidence** to `$HARNESS_DIR/evidence/{goal_slug}/`: command lines, exit codes, trimmed output, screenshots, HTTP transcripts. Mask secrets and personal data before writing.
+4. **Save evidence** to `$EPIC_PROJECT_DIR/evidence/{goal_slug}/`: command lines, exit codes, trimmed output, screenshots, HTTP transcripts. Mask secrets and personal data before writing.
 5. **Stop anything you started** (servers, browsers, containers).
 
 ### Output Format
@@ -251,7 +251,7 @@ Combine deduplicated findings into a single report:
 ### Security: [PASS/WARN/FAIL]
 ### Performance: [PASS/WARN/FAIL]
 ### Tests: [X/Y passing, Z% coverage] (test-guard: clean | N findings, each justified)
-### Behavior: [PASS/WARN/FAIL/N/A] (evidence: $HARNESS_DIR/evidence/{goal_slug}/)
+### Behavior: [PASS/WARN/FAIL/N/A] (evidence: $EPIC_PROJECT_DIR/evidence/{goal_slug}/)
 
 ### Deduplication
 - Total findings: M
@@ -303,7 +303,7 @@ epic-harness evolve record-verdict --source behavior --result <pass|warn|fail>  
 - [ ] All 4 modes (code, security, test, behavior) completed, behavior marked N/A only with a reason
 - [ ] Every mode ran on a read-only evaluator
 - [ ] `test-guard` output quoted, every finding justified
-- [ ] Behavior evidence saved under `$HARNESS_DIR/evidence/{goal_slug}/`
+- [ ] Behavior evidence saved under `$EPIC_PROJECT_DIR/evidence/{goal_slug}/`
 - [ ] Verdicts recorded with `evolve record-verdict`
 - [ ] Each Requirement has a coverage verdict
 - [ ] Each AC has a test/verification verdict

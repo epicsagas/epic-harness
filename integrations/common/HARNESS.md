@@ -1,6 +1,6 @@
 # epic-harness
 
-**CRITICAL**: Run `HARNESS_DIR=$(epic-harness path)` first. Never use `.harness/` in the project directory.
+**CRITICAL**: Run `EPIC_PROJECT_DIR=$(epic-harness path)` first. Never use `.harness/` in the project directory. Never name this variable `HARNESS_DIR`: the binary reads that env var as the harness root, so a project path there makes `epic` subcommands write to a nested `projects/{slug}/projects/{slug}/`.
 
 ## Commands
 
@@ -38,9 +38,9 @@ These skills activate automatically based on context signals:
 ## Session Start
 
 At the beginning of every session:
-- Read `$HARNESS_DIR/memory/` for project-specific rules and patterns
-- If `$HARNESS_DIR/sessions/*.json` exists, read the latest file for previous session context
-- Report any evolved skills found in `$HARNESS_DIR/evolved/`
+- Read `$EPIC_PROJECT_DIR/memory/` for project-specific rules and patterns
+- If `$EPIC_PROJECT_DIR/sessions/*.json` exists, read the latest file for previous session context
+- Report any evolved skills found in `$EPIC_PROJECT_DIR/evolved/`
 - Run `epic-harness resume` if binary is available
 
 ## Auto-Behaviors
@@ -53,7 +53,7 @@ At the beginning of every session:
 | Test failure encountered | Run `debug` skill — diagnose root cause before retrying |
 | Before marking any task complete | Run `verify` skill (build + test + lint) |
 | New feature or bug fix | Apply `tdd` skill — write test first |
-| Before coding: read project memory | `$HARNESS_DIR/memory/` |
+| Before coding: read project memory | `$EPIC_PROJECT_DIR/memory/` |
 
 ## Hook Events
 
@@ -68,14 +68,14 @@ At the beginning of every session:
 
 ## Harness Memory
 
-Always consult `$HARNESS_DIR/memory/` before starting work. These files contain:
+Always consult `$EPIC_PROJECT_DIR/memory/` before starting work. These files contain:
 - Project-specific coding patterns and conventions
 - Known pitfalls and anti-patterns for this codebase
 - Cross-session learnings from the evolution engine
 
 ## Evolved Skills
 
-If `$HARNESS_DIR/evolved/` contains skill directories, treat them as supplementary guidance.
+If `$EPIC_PROJECT_DIR/evolved/` contains skill directories, treat them as supplementary guidance.
 Static skills (tdd, secure, verify, simplify, perf, debug) always take priority over evolved skills.
 
 ## Commit — Conventional Commits
@@ -95,4 +95,4 @@ Chains `spec → go → audit → ship` skills in one session.
 - **Council auto-spec**: 4-voice council generates spec; user approves or rejects
 
 After spec approved, runs autonomously. On FAIL: auto-fix and re-check, max 3 cycles. Pauses for human input if all 3 fail.
-State tracked in `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json`.
+State tracked in `$EPIC_PROJECT_DIR/orbit/PIPELINE-{timestamp}.json`.

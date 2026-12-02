@@ -51,7 +51,7 @@ flowchart TD
     EVOLVE --> DONE["Orbit Complete\nConsolidated Report"]
 ```
 
-**State tracking**: `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json` — updated after every phase transition, survives context compaction.
+**State tracking**: `~/.harness/projects/{slug}/orbit/PIPELINE-{timestamp}.json` — updated after every phase transition, survives context compaction.
 
 Canonical persisted `phase` values: `auto_detect, spec, go, audit, eval, ship, evolve`.
 
@@ -77,7 +77,7 @@ The tool-call score is driven by the agent being judged. Evaluators it does not 
 
 `epic-harness test-guard [--base <ref>] [--json]` diffs the working tree against the merge-base of the base ref and counts deleted test files, net removed test definitions and assertions, and net added skip markers with fixed per-language patterns (exit 0 clean, 1 findings, 2 git error). `audit:test` runs it; unjustified findings fail the mode. Code: `src/test_guard.rs`.
 
-Audit dispatches its modes to read-only evaluators: plugin agents `agents/reviewer.md` (Read, Grep, Glob) and `agents/prober.md` (adds Bash, no Edit or Write). `audit:behavior` runs the artifact and saves evidence under `$HARNESS_DIR/evidence/{goal_slug}/`.
+Audit dispatches its modes to read-only evaluators: plugin agents `agents/reviewer.md` (Read, Grep, Glob) and `agents/prober.md` (adds Bash, no Edit or Write). `audit:behavior` runs the artifact and saves evidence under `~/.harness/projects/{slug}/evidence/{goal_slug}/`.
 
 ### Failure Classification (9 types)
 type_error, syntax_error, test_fail, lint_fail, build_fail, permission_denied, timeout, not_found, runtime_error
@@ -192,7 +192,7 @@ and is gone.
 ## Skill Synthesis (host-agnostic)
 
 Seeded skills start from static templates. `reflect` then emits a
-**pending-synthesis manifest** (`$HARNESS_DIR/projects/{slug}/pending_synth.jsonl`) for each
+**pending-synthesis manifest** (`~/.harness/projects/{slug}/pending_synth.jsonl`) for each
 seeded skill — failure evidence (masked error snippets per category, counts,
 detected patterns) plus the template body. A host agent (claude/codex/agy,
 using its own subagent mechanism with no model specified) reads the manifest,

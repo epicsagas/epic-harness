@@ -218,7 +218,7 @@ flowchart TD
 **紫** — ヒューマンステップ: モード選択（unclear → インタラクティブ）、3回のチェック失敗時の一時停止。
 **緑** — clear + complex → council自動spec; clear + simple → 直接ビルド; どちらも完全に自律。
 
-状態は `$HARNESS_DIR/orbit/PIPELINE-{timestamp}.json` に保持され、コンテキスト圧縮後も維持されます。
+状態は `~/.harness/projects/{slug}/orbit/PIPELINE-{timestamp}.json` に保持され、コンテキスト圧縮後も維持されます。
 
 > **注意**: orbit自体の変更やドキュメントのみの編集時、エージェントがパイプラインをバイパスする場合があります。[既知の問題（エージェント判断）](#既知の問題エージェント判断)を参照してください。
 

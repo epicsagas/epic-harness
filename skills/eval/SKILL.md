@@ -5,7 +5,7 @@ description: "Quality and performance evaluation with baseline comparison. Sub-m
 
 # Eval — Quality & Regression Gate
 
-**CRITICAL**: Run `HARNESS_DIR=$(epic path)` first. Never use `.harness/` in the project directory.
+**CRITICAL**: Run `EPIC_PROJECT_DIR=$(epic path)` first. Never use `.harness/` in the project directory.
 
 ## When to Trigger
 - Before `/ship` creates a PR (automatic if eval.yaml exists)
@@ -52,17 +52,17 @@ dimensions:
 ### Step 0: Prerequisites
 
 ```bash
-HARNESS_DIR=$(epic path)
+EPIC_PROJECT_DIR=$(epic path)
 ```
 
-If `$HARNESS_DIR/eval/eval.yaml` does not exist, run scaffold:
+If `$EPIC_PROJECT_DIR/eval/eval.yaml` does not exist, run scaffold:
 ```bash
 epic eval --init
 ```
 
 Read the config:
 ```bash
-cat $HARNESS_DIR/eval/eval.yaml
+cat $EPIC_PROJECT_DIR/eval/eval.yaml
 ```
 
 ### Step 0.5: Scaffold benchmarks (when no benchmark infrastructure exists)
@@ -146,7 +146,7 @@ If the quality dimension has `llm_judge: true` and CLI marked it SKIPPED:
 ### Step 3: Load Baseline
 
 ```bash
-cat $HARNESS_DIR/eval/baselines/latest.json
+cat $EPIC_PROJECT_DIR/eval/baselines/latest.json
 ```
 
 Without a baseline, the regression dimension reports SKIPPED with reason no_baseline.
@@ -204,7 +204,7 @@ Combine CLI output + LLM-as-judge results into a single report:
 epic eval --baseline-update  # if user approves this as new baseline
 ```
 
-Results auto-saved to `$HARNESS_DIR/eval/results/EVAL-{timestamp}.json`.
+Results auto-saved to `$EPIC_PROJECT_DIR/eval/results/EVAL-{timestamp}.json`.
 
 ---
 
@@ -225,7 +225,7 @@ Results auto-saved to `$HARNESS_DIR/eval/results/EVAL-{timestamp}.json`.
 - [ ] Baseline comparison performed (or first baseline established)
 - [ ] Each dimension has PASS/WARN/FAIL/SKIPPED verdict
 - [ ] No dimension regressed beyond threshold (or explicit user override)
-- [ ] Results saved to `$HARNESS_DIR/eval/results/`
+- [ ] Results saved to `$EPIC_PROJECT_DIR/eval/results/`
 - [ ] LLM-as-judge scores recorded (if enabled)
 
 ## Red Flags
