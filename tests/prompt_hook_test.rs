@@ -59,8 +59,11 @@ impl Env {
         Self { _temp: temp, root }
     }
 
+    /// Recall gets the 2s ceiling: under a parallel `cargo test` the 250ms
+    /// default can lapse and fail open, dropping the memory these tests
+    /// assert. `pr_timeout_fails_open` covers the short timeout.
     fn enabled() -> Self {
-        Self::new("enabled = true", true)
+        Self::new("enabled = true\ntimeout_ms = 2000", true)
     }
 
     fn command(&self, args: &[&str]) -> Command {
