@@ -91,11 +91,13 @@ gh pr checks <PR_NUMBER> --json name,state
 
 ### Step 5: Report
 
-Record the CI result for the evolution loop when CI reached a conclusion (skip BLOCKED and N/A):
+Record the CI result for the evolution loop when CI reached a conclusion (skip BLOCKED and N/A). Run it from the worktree whose `HEAD` is the pushed PR head; the binary reads the result from the PR's checks on that commit, so it counts as verified:
 
 ```bash
-epic-harness evolve record-verdict --source ci --result <pass|fail>
+epic-harness evolve record-verdict --source ci --pr <PR_URL>
 ```
+
+If it exits non-zero (gh unavailable, checks unfinished or cancelled, local `HEAD` differs from the PR head), report why and do not fall back to typing `--result`.
 
 ```
 ## Ship Report

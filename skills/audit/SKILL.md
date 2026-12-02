@@ -276,7 +276,7 @@ epic-harness evolve record-verdict --source audit --result <pass|warn|fail>
 epic-harness evolve record-verdict --source behavior --result <pass|warn|fail>   # skip when N/A
 ```
 
-`audit` takes the worst of Code Quality, Security, Performance and Tests. Results are case-insensitive. Record once per audit run, including reruns after fixes. Never record a verdict the evaluators did not produce. The verdict is blended into the next reflect round that analyzes observations.
+`audit` takes the worst of Code Quality, Security, Performance and Tests. Results are case-insensitive. Record once per audit run, including reruns after fixes. Never record a verdict the evaluators did not produce. The verdict is blended into the next reflect round that analyzes observations. Typed verdicts are claims and count half as much as the verified eval and CI results the binary derives itself.
 
 ### Step 5: Act
 

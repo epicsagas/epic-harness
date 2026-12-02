@@ -14,8 +14,9 @@ use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use crate::shared::helpers::{append_jsonl, read_jsonl_typed};
+use crate::shared::helpers::{append_jsonl, ensure_dir, read_jsonl_typed};
 
 pub const SOURCES: [&str; 4] = ["audit", "behavior", "eval", "ci"];
 
@@ -32,6 +33,11 @@ pub struct Verdict {
     pub result: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// True only when the binary derived `result` itself: `epic eval` writing
+    /// its own Overall verdict, or `record-verdict --source ci --pr` reading
+    /// the PR's checks. Every `--result` typed by an agent is a claim.
+    #[serde(default)]
+    pub verified: bool,
 }
 
 /// pass = 1.0, warn = 0.5, fail = 0.0; anything else is not a verdict.
@@ -44,20 +50,22 @@ pub fn verdict_value(result: &str) -> Option<f64> {
     }
 }
 
-/// How much a source is trusted. ci, eval and behavior come from running
-/// code; audit is an LLM reviewer whose accuracy has not been measured.
-pub fn source_weight(source: &str) -> f64 {
-    if source == "audit" { 0.5 } else { 1.0 }
+/// How much a verdict is trusted. A result the binary derived itself counts
+/// fully; a result an agent typed counts half, whatever its source, because
+/// the agent being scored can type `pass` without anything having run.
+pub fn trust(v: &Verdict) -> f64 {
+    if v.verified { 1.0 } else { 0.5 }
 }
 
 /// `(1-w) * tool_avg + w * mean`, rounded to 3 decimals, where `mean` is the
-/// source-weighted verdict mean and `w = weight * max(source weight present)`,
-/// so a session judged only by audit moves half as far as one judged by CI.
+/// trust-weighted verdict mean and `w = weight * max(trust present)`, so a
+/// session judged only by agent-typed verdicts moves half as far as one with
+/// a verified eval or CI result.
 /// No valid verdicts returns `tool_avg` untouched; `weight` is clamped to [0, 1].
 pub fn blend(tool_avg: f64, verdicts: &[Verdict], weight: f64) -> f64 {
     let vals: Vec<(f64, f64)> = verdicts
         .iter()
-        .filter_map(|v| verdict_value(&v.result).map(|x| (x, source_weight(&v.source))))
+        .filter_map(|v| verdict_value(&v.result).map(|x| (x, trust(v))))
         .collect();
     if vals.is_empty() {
         return tool_avg;
@@ -71,6 +79,74 @@ pub fn blend(tool_avg: f64, verdicts: &[Verdict], weight: f64) -> f64 {
     let mean = vals.iter().map(|(x, sw)| x * sw).sum::<f64>() / total;
     let w = weight * vals.iter().map(|(_, sw)| *sw).fold(0.0, f64::max);
     (((1.0 - w) * tool_avg + w * mean) * 1000.0).round() / 1000.0
+}
+
+/// Append `v` to the pending ledger. False when nothing was written.
+pub fn record(v: &Verdict) -> bool {
+    let path = crate::shared::paths::verdicts_file();
+    if let Some(dir) = path.parent() {
+        ensure_dir(dir);
+    }
+    let len = |p: &Path| fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    let before = len(&path);
+    append_jsonl(&path, v);
+    len(&path) > before
+}
+
+/// CI result from `gh pr view --json statusCheckRollup`. Every check must have
+/// finished: pending or approval-gated runs, or no checks at all, are errors
+/// because there is no result to record yet. Any failed, cancelled or
+/// timed-out check is `fail`; success, neutral and skipped are `pass`.
+pub fn ci_result(rollup: &[Value]) -> Result<&'static str, String> {
+    if rollup.is_empty() {
+        return Err("no CI checks on this PR".into());
+    }
+    let field = |c: &Value, k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    // A re-run lists the check again; only its latest attempt counts.
+    let mut latest: std::collections::BTreeMap<String, &Value> = Default::default();
+    for c in rollup {
+        let name = c
+            .get("name")
+            .or_else(|| c.get("context"))
+            .and_then(Value::as_str)
+            .unwrap_or("?");
+        let key = format!("{}/{}", field(c, "workflowName"), name);
+        match latest.get(&key) {
+            Some(prev) if field(prev, "startedAt") > field(c, "startedAt") => {}
+            _ => {
+                latest.insert(key, c);
+            }
+        }
+    }
+    let mut failed = false;
+    for c in latest.values() {
+        let name = c
+            .get("name")
+            .or_else(|| c.get("context"))
+            .and_then(Value::as_str)
+            .unwrap_or("?");
+        // CheckRun: status + conclusion. StatusContext: state.
+        let outcome = if c.get("state").is_some() {
+            field(c, "state")
+        } else if field(c, "status") == "COMPLETED" {
+            field(c, "conclusion")
+        } else {
+            "PENDING".into()
+        };
+        match outcome.as_str() {
+            "SUCCESS" | "NEUTRAL" | "SKIPPED" => {}
+            "FAILURE" | "ERROR" | "TIMED_OUT" | "STARTUP_FAILURE" => failed = true,
+            "ACTION_REQUIRED" => return Err(format!("check '{name}' awaits maintainer approval")),
+            "CANCELLED" | "STALE" => {
+                return Err(format!(
+                    "check '{name}' was {}; re-run it",
+                    outcome.to_lowercase()
+                ));
+            }
+            _ => return Err(format!("check '{name}' has not finished")),
+        }
+    }
+    Ok(if failed { "fail" } else { "pass" })
 }
 
 /// Claim every pending verdict and log it to `consumed`. Returns the records
@@ -98,15 +174,19 @@ mod tests {
     use super::*;
 
     fn v(result: &str) -> Verdict {
-        src("ci", result)
+        Verdict {
+            verified: true,
+            ..claim("ci", result)
+        }
     }
 
-    fn src(source: &str, result: &str) -> Verdict {
+    fn claim(source: &str, result: &str) -> Verdict {
         Verdict {
             ts: "2026-12-01T00:00:00Z".into(),
             source: source.into(),
             result: result.into(),
             note: None,
+            verified: false,
         }
     }
 
@@ -133,15 +213,72 @@ mod tests {
     }
 
     #[test]
-    fn audit_counts_half_of_deterministic_sources() {
-        // audit alone: w = 0.5 * 0.5
-        assert_eq!(blend(1.0, &[src("audit", "fail")], 0.5), 0.75);
-        assert_eq!(blend(1.0, &[src("ci", "fail")], 0.5), 0.5);
+    fn agent_claims_count_half_of_verified_results() {
+        // claims alone: w = 0.5 * 0.5, whatever the source
+        assert_eq!(blend(1.0, &[claim("audit", "fail")], 0.5), 0.75);
+        assert_eq!(blend(1.0, &[claim("ci", "fail")], 0.5), 0.75);
+        assert_eq!(blend(1.0, &[v("fail")], 0.5), 0.5);
         // mean = (0.5*0 + 1*1) / 1.5, w = 0.5
-        assert_eq!(
-            blend(1.0, &[src("audit", "fail"), src("ci", "pass")], 0.5),
-            0.833
-        );
+        assert_eq!(blend(1.0, &[claim("audit", "fail"), v("pass")], 0.5), 0.833);
+    }
+
+    #[test]
+    fn ledger_lines_without_verified_are_claims() {
+        let old: Verdict =
+            serde_json::from_str(r#"{"ts":"t","source":"ci","result":"pass"}"#).unwrap();
+        assert!(!old.verified);
+    }
+
+    fn run(status: &str, conclusion: &str) -> Value {
+        serde_json::json!({"name": "Test", "status": status, "conclusion": conclusion})
+    }
+
+    #[test]
+    fn ci_result_needs_every_check_finished() {
+        assert!(ci_result(&[]).is_err());
+        assert!(ci_result(&[run("COMPLETED", "SUCCESS"), run("IN_PROGRESS", "")]).is_err());
+        assert!(ci_result(&[run("COMPLETED", "ACTION_REQUIRED")]).is_err());
+        assert!(ci_result(&[serde_json::json!({"context": "ci/x", "state": "PENDING"})]).is_err());
+        // Cancelled or stale checks never finished; neither pass nor fail.
+        assert!(ci_result(&[run("COMPLETED", "CANCELLED")]).is_err());
+        assert!(ci_result(&[run("COMPLETED", "STALE")]).is_err());
+    }
+
+    #[test]
+    fn ci_result_uses_the_latest_attempt_of_a_rerun_check() {
+        let attempt = |conclusion: &str, started: &str| {
+            serde_json::json!({"name": "test", "workflowName": "CI", "status": "COMPLETED",
+                "conclusion": conclusion, "startedAt": started})
+        };
+        let failed_then_passed = [
+            attempt("FAILURE", "2026-01-01T00:00:00Z"),
+            attempt("SUCCESS", "2026-01-01T01:00:00Z"),
+        ];
+        assert_eq!(ci_result(&failed_then_passed), Ok("pass"));
+        let passed_then_failed = [
+            attempt("SUCCESS", "2026-01-01T01:00:00Z"),
+            attempt("FAILURE", "2026-01-01T02:00:00Z"),
+        ];
+        assert_eq!(ci_result(&passed_then_failed), Ok("fail"));
+    }
+
+    #[test]
+    fn ci_result_fails_on_any_failed_check() {
+        let ok = [
+            run("COMPLETED", "SUCCESS"),
+            run("COMPLETED", "SKIPPED"),
+            run("COMPLETED", "NEUTRAL"),
+        ];
+        assert_eq!(ci_result(&ok), Ok("pass"));
+        for bad in ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"] {
+            assert_eq!(
+                ci_result(&[ok[0].clone(), run("COMPLETED", bad)]),
+                Ok("fail"),
+                "{bad}"
+            );
+        }
+        let status_ctx = serde_json::json!({"context": "ci/x", "state": "ERROR"});
+        assert_eq!(ci_result(&[status_ctx]), Ok("fail"));
     }
 
     #[test]

@@ -361,3 +361,49 @@ fn init_and_scaffold_json_print_one_document() {
     });
     assert_eq!(doc["action"], "scaffold");
 }
+
+// ── verified eval verdict ────────────────────────────────────────────
+
+#[test]
+fn measured_eval_records_a_verified_verdict() {
+    let env = Env::new();
+    env.marker_benchmark(NO_REGRESSION);
+    let out = env.run(&["--json"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let ledger = env
+        .harness
+        .join("projects")
+        .join(SLUG)
+        .join("verdicts.jsonl");
+    let body = fs::read_to_string(&ledger).unwrap();
+    let lines: Vec<&str> = body.lines().collect();
+    assert_eq!(lines.len(), 1);
+    let v: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+    assert_eq!(v["source"], "eval");
+    assert_eq!(v["verified"], true);
+    let report: serde_json::Value = serde_json::from_str(out.stdout.trim()).unwrap();
+    assert_eq!(
+        v["result"],
+        report["overall_verdict"]
+            .as_str()
+            .unwrap()
+            .to_ascii_lowercase()
+    );
+}
+
+#[test]
+fn single_dimension_eval_records_no_verdict() {
+    let env = Env::new();
+    env.marker_benchmark(NO_REGRESSION);
+    let out = env.run(&["--json", "--dimension", "benchmarks"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let ledger = env
+        .harness
+        .join("projects")
+        .join(SLUG)
+        .join("verdicts.jsonl");
+    assert!(
+        !ledger.exists(),
+        "a one-dimension run must not stand in for the whole eval"
+    );
+}
