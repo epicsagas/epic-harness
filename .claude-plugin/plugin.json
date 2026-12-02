@@ -19,7 +19,6 @@
     "automation"
   ],
   "skills": "./skills/",
-  "agents": "./agents/",
   "mcpServers": "./mcp_config.json",
   "hooks": "./.claude-plugin/hooks.json"
 }
