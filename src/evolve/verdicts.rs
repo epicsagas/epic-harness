@@ -101,9 +101,25 @@ pub fn ci_result(rollup: &[Value]) -> Result<&'static str, String> {
     if rollup.is_empty() {
         return Err("no CI checks on this PR".into());
     }
-    let mut failed = false;
+    let field = |c: &Value, k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    // A re-run lists the check again; only its latest attempt counts.
+    let mut latest: std::collections::BTreeMap<String, &Value> = Default::default();
     for c in rollup {
-        let field = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or("");
+        let name = c
+            .get("name")
+            .or_else(|| c.get("context"))
+            .and_then(Value::as_str)
+            .unwrap_or("?");
+        let key = format!("{}/{}", field(c, "workflowName"), name);
+        match latest.get(&key) {
+            Some(prev) if field(prev, "startedAt") > field(c, "startedAt") => {}
+            _ => {
+                latest.insert(key, c);
+            }
+        }
+    }
+    let mut failed = false;
+    for c in latest.values() {
         let name = c
             .get("name")
             .or_else(|| c.get("context"))
@@ -111,16 +127,22 @@ pub fn ci_result(rollup: &[Value]) -> Result<&'static str, String> {
             .unwrap_or("?");
         // CheckRun: status + conclusion. StatusContext: state.
         let outcome = if c.get("state").is_some() {
-            field("state")
-        } else if field("status") == "COMPLETED" {
-            field("conclusion")
+            field(c, "state")
+        } else if field(c, "status") == "COMPLETED" {
+            field(c, "conclusion")
         } else {
-            "PENDING"
+            "PENDING".into()
         };
-        match outcome {
-            "SUCCESS" | "NEUTRAL" | "SKIPPED" | "STALE" => {}
-            "FAILURE" | "ERROR" | "CANCELLED" | "TIMED_OUT" | "STARTUP_FAILURE" => failed = true,
+        match outcome.as_str() {
+            "SUCCESS" | "NEUTRAL" | "SKIPPED" => {}
+            "FAILURE" | "ERROR" | "TIMED_OUT" | "STARTUP_FAILURE" => failed = true,
             "ACTION_REQUIRED" => return Err(format!("check '{name}' awaits maintainer approval")),
+            "CANCELLED" | "STALE" => {
+                return Err(format!(
+                    "check '{name}' was {}; re-run it",
+                    outcome.to_lowercase()
+                ));
+            }
             _ => return Err(format!("check '{name}' has not finished")),
         }
     }
@@ -217,6 +239,27 @@ mod tests {
         assert!(ci_result(&[run("COMPLETED", "SUCCESS"), run("IN_PROGRESS", "")]).is_err());
         assert!(ci_result(&[run("COMPLETED", "ACTION_REQUIRED")]).is_err());
         assert!(ci_result(&[serde_json::json!({"context": "ci/x", "state": "PENDING"})]).is_err());
+        // Cancelled or stale checks never finished; neither pass nor fail.
+        assert!(ci_result(&[run("COMPLETED", "CANCELLED")]).is_err());
+        assert!(ci_result(&[run("COMPLETED", "STALE")]).is_err());
+    }
+
+    #[test]
+    fn ci_result_uses_the_latest_attempt_of_a_rerun_check() {
+        let attempt = |conclusion: &str, started: &str| {
+            serde_json::json!({"name": "test", "workflowName": "CI", "status": "COMPLETED",
+                "conclusion": conclusion, "startedAt": started})
+        };
+        let failed_then_passed = [
+            attempt("FAILURE", "2026-01-01T00:00:00Z"),
+            attempt("SUCCESS", "2026-01-01T01:00:00Z"),
+        ];
+        assert_eq!(ci_result(&failed_then_passed), Ok("pass"));
+        let passed_then_failed = [
+            attempt("SUCCESS", "2026-01-01T01:00:00Z"),
+            attempt("FAILURE", "2026-01-01T02:00:00Z"),
+        ];
+        assert_eq!(ci_result(&passed_then_failed), Ok("fail"));
     }
 
     #[test]
@@ -227,7 +270,7 @@ mod tests {
             run("COMPLETED", "NEUTRAL"),
         ];
         assert_eq!(ci_result(&ok), Ok("pass"));
-        for bad in ["FAILURE", "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE"] {
+        for bad in ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"] {
             assert_eq!(
                 ci_result(&[ok[0].clone(), run("COMPLETED", bad)]),
                 Ok("fail"),

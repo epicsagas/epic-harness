@@ -140,7 +140,7 @@ fn count_diff(diff: &str) -> BTreeMap<String, (Counts, Counts)> {
     out
 }
 
-fn git(args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         .args(args)
         .output()

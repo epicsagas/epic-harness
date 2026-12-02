@@ -117,7 +117,7 @@ fn run_record_verdict(args: &[String]) -> i32 {
 /// `statusCheckRollup` of a PR (checks on its head commit).
 fn gh_check_rollup(pr: &str) -> Result<Vec<serde_json::Value>, String> {
     let out = std::process::Command::new("gh")
-        .args(["pr", "view", pr, "--json", "statusCheckRollup"])
+        .args(["pr", "view", pr, "--json", "statusCheckRollup,headRefOid"])
         .stdin(std::process::Stdio::null())
         .output()
         .map_err(|e| format!("gh not runnable: {e}"))?;
@@ -131,6 +131,16 @@ fn gh_check_rollup(pr: &str) -> Result<Vec<serde_json::Value>, String> {
     }
     let v: serde_json::Value =
         serde_json::from_slice(&out.stdout).map_err(|e| format!("gh output not JSON: {e}"))?;
+    // Only the checks on this checkout's commit say anything about this work.
+    let head = crate::test_guard::git(&["rev-parse", "HEAD"])?;
+    let pr_head = v.get("headRefOid").and_then(|h| h.as_str()).unwrap_or("");
+    if pr_head != head.trim() {
+        return Err(format!(
+            "the PR's head ({}) is not this checkout's HEAD ({}); push first or run from the PR's branch",
+            pr_head.get(..8).unwrap_or(pr_head),
+            head.trim().get(..8).unwrap_or(head.trim())
+        ));
+    }
     Ok(v.get("statusCheckRollup")
         .and_then(|c| c.as_array())
         .cloned()

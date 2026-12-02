@@ -285,7 +285,10 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("error: could not save evaluation: {e}");
         return 1;
     }
-    record_verdict(&rpt.overall_verdict);
+    // A one-dimension run says nothing about the dimensions it skipped.
+    if producers {
+        record_verdict(&rpt.overall_verdict);
+    }
 
     if rpt.overall_verdict == "FAIL" { 1 } else { 0 }
 }

@@ -390,3 +390,17 @@ fn measured_eval_records_a_verified_verdict() {
             .to_ascii_lowercase()
     );
 }
+
+#[test]
+fn single_dimension_eval_records_no_verdict() {
+    let env = Env::new();
+    env.marker_benchmark(NO_REGRESSION);
+    let out = env.run(&["--json", "--dimension", "benchmarks"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let ledger = env
+        .harness
+        .join("projects")
+        .join(SLUG)
+        .join("verdicts.jsonl");
+    assert!(!ledger.exists(), "a one-dimension run must not stand in for the whole eval");
+}
