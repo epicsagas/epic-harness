@@ -402,5 +402,8 @@ fn single_dimension_eval_records_no_verdict() {
         .join("projects")
         .join(SLUG)
         .join("verdicts.jsonl");
-    assert!(!ledger.exists(), "a one-dimension run must not stand in for the whole eval");
+    assert!(
+        !ledger.exists(),
+        "a one-dimension run must not stand in for the whole eval"
+    );
 }
