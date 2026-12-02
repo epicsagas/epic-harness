@@ -10,6 +10,7 @@ mod shared;
 mod store;
 mod team;
 mod telemetry;
+mod test_guard;
 mod update;
 
 use std::env;
@@ -105,6 +106,9 @@ fn main() {
     if subcmd == "eval" {
         let code = eval::run(&args[2..]);
         std::process::exit(code);
+    }
+    if subcmd == "test-guard" {
+        std::process::exit(test_guard::run(&args[2..]));
     }
     if subcmd == "harness" {
         let code = harness_cli::run(&args[1..]);
@@ -274,7 +278,7 @@ fn main() {
             }
         }
         "mem" | "team" | "org" | "eval" | "harness" | "telemetry" | "serve" | "dashboard"
-        | "update" => {
+        | "update" | "test-guard" => {
             unreachable!()
         }
         "path" => {
@@ -325,6 +329,13 @@ fn main() {
                 "                       Apply a synthesized body to a pending-synth manifest"
             );
             eprintln!("USER SUBCOMMANDS:");
+            eprintln!(
+                "  test-guard   Flag deleted tests, removed assertions, added skips in the diff"
+            );
+            eprintln!(
+                "    --base <ref>       Compare against merge-base with <ref> (default origin/HEAD, main)"
+            );
+            eprintln!("    --json             Machine-readable report (exit 1 when weakened)");
             eprintln!("  eval         Project quality & regression evaluation  (epic eval --init)");
             eprintln!("    --init             Scaffold eval.yaml config");
             eprintln!("    --scaffold         Generate stack-appropriate benchmark files");

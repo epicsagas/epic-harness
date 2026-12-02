@@ -9,3 +9,4 @@ pub mod shared;
 pub mod store;
 pub mod team;
 pub mod telemetry;
+pub mod test_guard;
