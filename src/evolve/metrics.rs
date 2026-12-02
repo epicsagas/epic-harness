@@ -55,7 +55,8 @@ fn sample_stddev(values: &[f64]) -> f64 {
 /// sessions plus `current`. The baseline is the mean of the epoch's first
 /// `window` sessions before those (`best`, the epoch's first score, when there
 /// are none): a fixed anchor, so a slow decline cannot drag the baseline down
-/// with it. The limit is `max(degradation, 2 x anchor stddev)`. Comparing two
+/// with it. The limit is `max(degradation, 2 x anchor stddev)`, capped at
+/// `3 x degradation`. Comparing two
 /// levels instead of one lucky session against one bad one keeps ordinary
 /// session-to-session variance from deleting evolved skills.
 fn rollback_inputs(
@@ -78,7 +79,11 @@ fn rollback_inputs(
     (
         baseline,
         level,
-        degradation.max(2.0 * sample_stddev(anchor)),
+        // ponytail: fixed 3x cap; one outlier in the anchor (a CI-fail
+        // session) must not widen the band until rollback can never fire.
+        degradation
+            .max(2.0 * sample_stddev(anchor))
+            .min(3.0 * degradation),
     )
 }
 
@@ -631,6 +636,16 @@ mod tests {
         assert!((base - 0.92).abs() < 1e-9);
         assert!(limit > 0.05);
         assert!(!rollback_warranted(7, base, level, limit));
+    }
+
+    #[test]
+    fn one_outlier_in_the_anchor_cannot_disable_rollback() {
+        // A CI-fail session halves one anchor score; stddev ~0.27 would set
+        // the limit to ~0.54 and hide a collapse to 0.55.
+        let history = [0.93, 0.465, 0.93, 0.55, 0.55];
+        let (base, level, limit) = rollback_inputs(&history, 0.55, 0.93, 3, 0.05);
+        assert!((limit - 0.15).abs() < 1e-9);
+        assert!(rollback_warranted(6, base, level, limit));
     }
 
     #[test]

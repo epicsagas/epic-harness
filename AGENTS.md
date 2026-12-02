@@ -99,7 +99,7 @@ Error message hash-based dedup for improved precision (`hashString` + `normalize
 ### Stagnation Gating
 - `STAGNATION_LIMIT`(3) sessions without improvement → auto-rollback evolved skills to best checkpoint
 - `improvement_threshold`: absolute score increase of 0.02 by default; the separate `rollback_degradation` default is 0.05.
-- Rollback compares levels, not single sessions: the recent level (current session plus the previous `stagnation_rolling_window - 1`) against a fixed anchor, the mean of the epoch's first `stagnation_rolling_window` sessions, and the drop must exceed `max(rollback_degradation, 2 x stddev of the anchor sessions)`. A slow decline cannot drag the anchor down with it. One bad session, or a plateau after a lucky first session, does not roll back.
+- Rollback compares levels, not single sessions: the recent level (current session plus the previous `stagnation_rolling_window - 1`) against a fixed anchor, the mean of the epoch's first `stagnation_rolling_window` sessions, and the drop must exceed `max(rollback_degradation, 2 x stddev of the anchor sessions)`, capped at `3 x rollback_degradation` so one outlier in the anchor cannot switch rollback off. A slow decline cannot drag the anchor down with it. One bad session, or a plateau after a lucky first session, does not roll back.
 - Trend tracking: improving / stable / declining. Trend and epoch class count a least-squares slope only when it exceeds 2 standard errors over at least 3 sessions; noisy flat series read as stable.
 
 ### Evolved Skill Validation

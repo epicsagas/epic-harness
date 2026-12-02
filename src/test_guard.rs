@@ -4,8 +4,8 @@
 //! its assertions, or mark it skipped. This diffs the working tree against the
 //! merge-base of `--base` and counts those moves with fixed patterns, so the
 //! audit gets a deterministic signal instead of trusting a reviewer to notice.
-//! Totals decide the verdict (a test moved between files nets to zero); the
-//! per-file list is context for the justification the audit asks for.
+//! A removal in any one file is a finding even when another file gains a
+//! test, so a moved test needs the stated reason the audit asks for.
 
 use std::collections::BTreeMap;
 use std::process::Command;
