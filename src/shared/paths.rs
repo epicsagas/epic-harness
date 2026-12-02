@@ -282,6 +282,16 @@ pub fn manifests_file() -> PathBuf {
     harness_dir().join("manifests.jsonl")
 }
 
+/// Pending independent verdicts (audit, behavior, eval, CI) recorded by
+/// `epic-harness evolve record-verdict`; the next analyzing reflect round
+/// moves them to [`verdicts_consumed_file`] and blends them into the score.
+pub fn verdicts_file() -> PathBuf {
+    harness_dir().join("verdicts.jsonl")
+}
+pub fn verdicts_consumed_file() -> PathBuf {
+    harness_dir().join("verdicts.consumed.jsonl")
+}
+
 /// Per-project pending-synthesis manifest log. Each seeded skill eligible for
 /// host-agent synthesis gets one record here; `epic-harness evolve
 /// accept-synth` consumes them. Unconsumed records leave the template skill

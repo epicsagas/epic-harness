@@ -144,6 +144,10 @@ pub struct ScoringConfig {
     /// - quality (default 0.3): output quality signals (0.0-1.0)
     /// - cost   (default 0.2): efficiency proxy (0.0-1.0)
     pub weights: [f64; 3],
+    /// Share of the session score taken from independent verdicts
+    /// (`evolve record-verdict`): audit, behavior probe, eval, CI.
+    /// 0.0 disables blending; clamped to [0, 1]. Default 0.3.
+    pub verdict_weight: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -279,6 +283,7 @@ impl Default for ScoringConfig {
     fn default() -> Self {
         Self {
             weights: [0.5, 0.3, 0.2],
+            verdict_weight: 0.3,
         }
     }
 }
@@ -732,6 +737,10 @@ gateguard_hints = false
 #   quality — output quality signals (0.0-1.0), e.g. warnings, empty output
 #   cost    — efficiency proxy (0.0-1.0), e.g. output size
 weights = [0.5, 0.3, 0.2]
+# Share of the session score taken from independent verdicts recorded with
+# `epic-harness evolve record-verdict` (audit, behavior probe, eval, CI).
+# 0.0 turns blending off. Sessions without verdicts keep the tool score.
+verdict_weight = 0.3
 
 # ── Evolution system ────────────────────────────────
 [evolution]
@@ -1140,6 +1149,7 @@ max_docs = 5
         let mut c = HarnessConfig {
             scoring: ScoringConfig {
                 weights: [-0.5, 0.3, 0.2],
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -1151,6 +1161,7 @@ max_docs = 5
         let mut c = HarnessConfig {
             scoring: ScoringConfig {
                 weights: [5.0, 3.0, 2.0],
+                ..Default::default()
             },
             ..Default::default()
         };

@@ -5,6 +5,7 @@
 ## Structure
 
 - `skills/` — 25 skills + `_dispatch` router + `_critic` reviewer
+- `agents/` — Read-only evaluator agents for audit (Claude Code plugin agents)
 - `registry/` — Seeding resources (embedded in Rust binary at compile time)
   - `presets/` — Cold-start skill templates
   - `rules/` — Seeded host rule files
@@ -70,6 +71,11 @@ Every tool call scored on 3 axes:
 - **Composite**: `SCORE_WEIGHTS.success×tool_success + SCORE_WEIGHTS.quality×quality + SCORE_WEIGHTS.cost×cost` (default 0.5/0.3/0.2)
 
 All weights configurable via `SCORE_WEIGHTS` in `common.rs`.
+
+### Independent Verdicts
+The tool-call score is driven by the agent being judged. Evaluators it does not control record verdicts with `epic-harness evolve record-verdict --source <audit|behavior|eval|ci> --result <pass|warn|fail>` into `verdicts.jsonl`. The next analyzing reflect round consumes them once (to `verdicts.consumed.jsonl`) and blends their mean (pass 1, warn 0.5, fail 0) into the session `avg_score` with `[scoring] verdict_weight` (default 0.3), before stagnation and attribution. Code: `src/evolve/verdicts.rs`.
+
+Audit dispatches its modes to read-only evaluators: plugin agents `agents/reviewer.md` (Read, Grep, Glob) and `agents/prober.md` (adds Bash, no Edit or Write). `audit:behavior` runs the artifact and saves evidence under `$HARNESS_DIR/evidence/{goal_slug}/`.
 
 ### Failure Classification (9 types)
 type_error, syntax_error, test_fail, lint_fail, build_fail, permission_denied, timeout, not_found, runtime_error
@@ -324,6 +330,8 @@ _dispatch skill runs `epic mem recall` with current task context before invoking
 - `dispatch/` — Skill dispatch logs (JSONL)
 - `orbit/` — /orbit pipeline state files (PIPELINE-*.json)
 - `eval/` — Eval config, baselines, and results (eval.yaml, baselines/*.json, results/*.json)
+- `verdicts.jsonl` / `verdicts.consumed.jsonl` — Independent audit/behavior/eval/CI verdicts (pending / blended)
+- `evidence/` — `audit:behavior` probe evidence per goal
 - `metrics.json` — Aggregate stats (score_history, trend, stagnation_count, skill_attribution)
 - `evolution.jsonl` — Evolution history (SessionAnalysis + patterns)
 

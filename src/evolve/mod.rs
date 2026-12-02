@@ -12,6 +12,7 @@ pub mod skills;
 pub mod snapshot;
 pub mod synthesis;
 pub mod variants;
+pub mod verdicts;
 
 pub use analysis::{analyze_session, build_summary, detect_patterns};
 pub use digester::digest_session;

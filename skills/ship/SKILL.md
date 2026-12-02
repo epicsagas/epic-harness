@@ -91,6 +91,12 @@ gh pr checks <PR_NUMBER> --json name,state
 
 ### Step 5: Report
 
+Record the CI result for the evolution loop when CI reached a conclusion (skip BLOCKED and N/A):
+
+```bash
+epic-harness evolve record-verdict --source ci --result <pass|fail>
+```
+
 ```
 ## Ship Report
 - Spec: SPEC-{timestamp} ({goal_slug})
