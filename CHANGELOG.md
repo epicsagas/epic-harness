@@ -58,6 +58,7 @@ Scripts and clients of the memory edge API must change: `POST /api/edges` now re
 - CI checks the quoted Claude launcher through Git Bash, pwsh and `sh -c` with a plugin root that contains spaces and shell metacharacters. (#428)
 - The unused `crossterm` dependency is removed. (#431)
 - Dependency updates: cookie 0.18.3 (RUSTSEC-2026-0594, pulled in only by the axum-test dev-dependency, so no shipped binary is affected). (#423)
+- Dependency updates: vite 6.4.6 (GHSA-p4f5-76q4-ffq7, dev server only, so no shipped binary is affected).
 
 ## [0.9.4] - 2026-11-23
 
