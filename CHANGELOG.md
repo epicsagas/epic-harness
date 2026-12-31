@@ -49,6 +49,8 @@ Scripts and clients of the memory edge API must change: `POST /api/edges` now re
 
 ### Security
 - **SQLite 3.54.1 through `libsqlite3-sys` 0.40 and `sqlx` 0.9.1**: fixes RUSTSEC-2026-0459 (bundled SQLite before 3.54.0). The audit gate no longer ignores that advisory, and a test asserts the runtime engine is at least 3.54.0. (#431)
+- **`glib` 0.22 through tauri 2.13**: fixes RUSTSEC-2024-0429 (GHSA-wrw7-89jp-8q8g) in the desktop app's Linux dependency tree. (#138)
+- **`serde_json` 1.0.157 and `tiny_http` 0.12.2**: fix RUSTSEC-2026-0649, -0650 and -0659, and RUSTSEC-2026-0729 and -0730.
 
 ### Internal
 - The existing-epic bootstrap tests in `install.test.mjs` run on Windows too, against a real `epic.exe` stub, and a new Windows-only test checks that a mixed-case `~/.local/bin` on PATH counts as the same directory. (#427)
