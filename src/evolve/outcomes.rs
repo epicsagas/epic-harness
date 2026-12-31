@@ -173,7 +173,7 @@ impl Aggregate {
     /// (pending never enters the denominator).
     pub fn merge_rate(&self) -> Option<f64> {
         let t = self.terminal();
-        (t > 0).then(|| self.merged as f64 / t as f64)
+        (t > 0).then_some(self.merged as f64 / t as f64)
     }
 }
 
